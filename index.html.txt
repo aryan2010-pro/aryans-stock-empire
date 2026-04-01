@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Aryan's Stock Empire</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', sans-serif;
+    background: #f1f3f6;
+  }
+
+  .dark {
+    background: #111;
+    color: white;
+  }
+
+  .dark .card,
+  .dark .panel,
+  .dark nav {
+    background: #1c1c1c;
+    color: white;
+  }
+
+  nav {
+    display: flex;
+    justify-content: space-between;
+    padding: 15px 30px;
+    background: white;
+  }
+
+  .container {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 20px;
+    padding: 20px;
+  }
+
+  .stocks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px,1fr));
+    gap: 15px;
+  }
+
+  .card {
+    background: white;
+    padding: 15px;
+    border-radius: 10px;
+  }
+
+  .panel {
+    background: white;
+    padding: 15px;
+    border-radius: 10px;
+  }
+
+  button {
+    padding: 5px 10px;
+    background: black;
+    color: white;
+    border: none;
+    margin-top: 5px;
+    cursor: pointer;
+  }
+
+  input {
+    padding: 8px;
+    margin: 5px;
+  }
+
+  .center {
+    text-align: center;
+    margin-top: 100px;
+  }
+
+  .hidden { display:none; }
+  </style>
+</head>
+
+<body>
+
+<!-- AUTH -->
+<div id="auth" class="center">
+  <h1>Aryan's Stock Empire</h1>
+  <input id="email" placeholder="Email"><br>
+  <input id="pass" type="password" placeholder="Password"><br>
+  <button onclick="signup()">Signup</button>
+  <button onclick="login()">Login</button>
+</div>
+
+<!-- APP -->
+<div id="app" class="hidden">
+
+<nav>
+  <div>Aryan's Empire</div>
+  <div>Total: $<span id="totalValue">0</span></div>
+  <div>Balance: $<span id="balance">0</span></div>
+  <button onclick="toggleDark()">🌙</button>
+  <button onclick="logout()">Logout</button>
+</nav>
+
+<div style="padding:10px;">
+  <input id="search" placeholder="Search stock..." oninput="loadStocks()">
+</div>
+
+<div class="container">
+
+  <div>
+    <div class="stocks" id="stocks"></div>
+    <canvas id="chart"></canvas>
+  </div>
+
+  <div>
+    <div class="panel">
+      <h3>Portfolio</h3>
+      <div id="portfolio"></div>
+    </div>
+
+    <div class="panel">
+      <h3>News</h3>
+      <div id="news"></div>
+    </div>
+  </div>
+
+</div>
+
+</div>
+
+<script>
+
+/* -------- AUTH -------- */
+
+let currentUser = localStorage.getItem("user");
+
+function signup(){
+  let email = emailInput();
+  let pass = passInput();
+  localStorage.setItem(email, JSON.stringify({pass, portfolio:[]}));
+  alert("Account created!");
+}
+
+function login(){
+  let email = emailInput();
+  let pass = passInput();
+  let user = JSON.parse(localStorage.getItem(email));
+
+  if(user && user.pass === pass){
+    localStorage.setItem("user", email);
+    location.reload();
+  } else alert("Wrong login");
+}
+
+function logout(){
+  localStorage.removeItem("user");
+  location.reload();
+}
+
+function emailInput(){ return document.getElementById("email").value; }
+function passInput(){ return document.getElementById("pass").value; }
+
+if(currentUser){
+  document.getElementById("auth").classList.add("hidden");
+  document.getElementById("app").classList.remove("hidden");
+}
+
+/* -------- BALANCE -------- */
+
+let balance = Number(localStorage.getItem("balance")) || 10000;
+
+/* -------- PORTFOLIO -------- */
+
+function getUser(){ return JSON.parse(localStorage.getItem(currentUser)); }
+
+function saveUser(u){ localStorage.setItem(currentUser, JSON.stringify(u)); }
+
+function buy(name, price){
+  if(balance < price){
+    alert("Not enough balance!");
+    return;
+  }
+
+  balance -= price;
+  localStorage.setItem("balance", balance);
+
+  let u = getUser();
+  u.portfolio.push({name, price});
+  saveUser(u);
+  render();
+}
+
+function sell(i){
+  let u = getUser();
+
+  balance += u.portfolio[i].price;
+  localStorage.setItem("balance", balance);
+
+  u.portfolio.splice(i,1);
+  saveUser(u);
+  render();
+}
+
+function render(){
+  let u = getUser();
+  let total = 0;
+
+  let div = document.getElementById("portfolio");
+  div.innerHTML = "";
+
+  u.portfolio.forEach((s,i)=>{
+    total += s.price;
+    div.innerHTML += `<p>${s.name} $${s.price.toFixed(2)}
+    <button onclick="sell(${i})">Sell</button></p>`;
+  });
+
+  document.getElementById("totalValue").innerText = total.toFixed(2);
+  document.getElementById("balance").innerText = balance.toFixed(2);
+}
+
+/* -------- STOCK SYSTEM -------- */
+
+let history = [];
+let lastPrices = {};
+
+function loadStocks(){
+  const stockDiv = document.getElementById("stocks");
+  const query = document.getElementById("search").value.toLowerCase();
+
+  const stocks = [
+    {name:"AAPL", price:150+Math.random()*50},
+    {name:"TSLA", price:800+Math.random()*100},
+    {name:"BTC", price:30000+Math.random()*2000},
+    {name:"ETH", price:2000+Math.random()*200},
+    {name:"NIFTY", price:22000+Math.random()*200},
+    {name:"SENSEX", price:73000+Math.random()*300}
+  ];
+
+  stockDiv.innerHTML = "";
+
+  stocks
+  .filter(s => s.name.toLowerCase().includes(query))
+  .forEach(s=>{
+
+    let old = lastPrices[s.name];
+    let color = "black";
+    let arrow = "";
+
+    if(old){
+      if(s.price > old){
+        color = "green";
+        arrow = " ↑";
+      }
+      else if(s.price < old){
+        color = "red";
+        arrow = " ↓";
+      }
+    }
+
+    lastPrices[s.name] = s.price;
+
+    history.push(s.price);
+    if(history.length>20) history.shift();
+
+    stockDiv.innerHTML += `
+      <div class="card">
+        <h4>${s.name}</h4>
+        <p style="color:${color}; font-weight:bold;">
+          $${s.price.toFixed(2)}${arrow}
+        </p>
+        <button onclick="buy('${s.name}', ${s.price})">Buy</button>
+        <button onclick="selectStock('${s.name}')">View</button>
+      </div>
+    `;
+  });
+
+  updateChart();
+}
+
+/* -------- CHART -------- */
+
+let chart;
+
+function initChart(){
+  chart = new Chart(document.getElementById("chart"),{
+    type:"line",
+    data:{labels:[], datasets:[{label:"Market", data:[]}]},
+    options:{animation:false}
+  });
+}
+
+function updateChart(){
+  chart.data.labels.push("");
+  chart.data.datasets[0].data = history;
+
+  if(chart.data.labels.length>20) chart.data.labels.shift();
+
+  chart.update();
+}
+
+function selectStock(name){
+  alert("Showing chart for " + name);
+}
+
+/* -------- NEWS -------- */
+
+function loadNews(){
+  const news = [
+    "Markets rally strongly 📈",
+    "Crypto volatility rising ⚡",
+    "Tech stocks booming 🚀",
+    "Investors cautious this week"
+  ];
+
+  let div = document.getElementById("news");
+  div.innerHTML = "";
+
+  news.forEach(n=> div.innerHTML += `<p>• ${n}</p>`);
+}
+
+/* -------- DARK MODE -------- */
+
+function toggleDark(){
+  document.body.classList.toggle("dark");
+}
+
+/* -------- START -------- */
+
+if(currentUser){
+  initChart();
+  loadStocks();
+  loadNews();
+  render();
+  setInterval(loadStocks,5000);
+}
+
+</script>
+
+</body>
+</html>
